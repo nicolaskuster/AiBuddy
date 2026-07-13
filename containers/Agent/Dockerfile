@@ -5,6 +5,7 @@ ARG USER_UID=1000
 ARG USER_GID=1000
 ARG DOTNET_VERSION=10.0
 ARG DOTNET_INSTALL_DIR=/usr/share/dotnet
+ENV USER_NAME=${USER_NAME}
 
 # Install system dependencies
 RUN apt-get update \
@@ -17,6 +18,8 @@ RUN apt-get update \
         procps \
         wget \
     && rm -rf /var/lib/apt/lists/*
+
+ENV NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/ai-buddy-ca.crt
 
 # Create non-root user
 RUN groupadd -g ${USER_GID} ${USER_NAME} \
@@ -52,4 +55,17 @@ RUN curl -fsSL https://opencode.ai/install | bash \
 RUN curl -fsSL https://claude.ai/install.sh | bash \
     && claude --version
 
+RUN mkdir -p /home/${USER_NAME}/.claude
+COPY --chown=${USER_NAME}:${USER_NAME} claude-credentials.json /home/${USER_NAME}/.claude/.credentials.json
+RUN chmod 600 /home/${USER_NAME}/.claude/.credentials.json \
+    && printf '{}\n' > /home/${USER_NAME}/.claude.json
+
+# ── Entrypoint: trust the proxy CA at container start, then drop to buddy ───
+# Needs root to update the system trust store (see entrypoint.sh); it execs
+# the actual CMD as USER_NAME via runuser once that's done.
+USER root
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["/bin/bash"]

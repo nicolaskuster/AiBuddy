@@ -16,7 +16,8 @@ services:
       NO_PROXY: localhost,127.0.0.1
       no_proxy: localhost,127.0.0.1
     volumes:
-      - ai-buddy-home:/home/buddy
+      - agent-home:/home/buddy
+      - proxy-ca:/run/ai-buddy-ca:ro
     depends_on:
       - proxy
     networks:
@@ -26,7 +27,20 @@ services:
 
   proxy:
     image: mitmproxy/mitmproxy:12
-    command: mitmdump --mode regular --listen-host 0.0.0.0 --listen-port 8080 --ignore-hosts '.*'
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        owner=$$(stat -c '%u:%g' /home/mitmproxy/.mitmproxy)
+        chown "$$owner" /home/mitmproxy/.mitmproxy-public /home/mitmproxy/.mitmproxy-token
+        exec docker-entrypoint.sh "$$0" "$$@"
+    command: mitmdump --mode regular --listen-host 0.0.0.0 --listen-port 8080 -s /addons/addon.py
+    volumes:
+      - proxy-config:/home/mitmproxy/.mitmproxy
+      - proxy-secrets:/home/mitmproxy/.mitmproxy-token
+      - proxy-ca:/home/mitmproxy/.mitmproxy-public
+      - ./containers/proxy/addon.py:/addons/addon.py:ro
     networks:
       agent-net:
         ipv4_address: 100.100.0.10
@@ -43,4 +57,7 @@ networks:
     driver: bridge
 
 volumes:
-  ai-buddy-home:
+  agent-home:
+  proxy-ca:
+  proxy-config:
+  proxy-secrets:
