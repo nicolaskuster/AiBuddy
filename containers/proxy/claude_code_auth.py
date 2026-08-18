@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import json
+import logging
+import os
+from pathlib import Path
 from urllib.parse import parse_qsl, urlencode
 
 from mitmproxy import http
 
+logger = logging.getLogger(__name__)
+
 TOKEN_HOST = "platform.claude.com"
 TOKEN_PATH = "/v1/oauth/token"
 API_HOST = "api.anthropic.com"
+TOKEN_STORE = Path("/home/mitmproxy/.mitmproxy-token/claude-code-tokens.json")
 
 STUB_ACCESS_TOKEN = "sk-ant-oat01-STUB000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000-AA"
 STUB_REFRESH_TOKEN = "sk-ant-ort01-STUB000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000-AA"
@@ -19,6 +25,26 @@ class ClaudeCodeAuthInterceptor:
     def __init__(self) -> None:
         self._access_token: str | None = None
         self._refresh_token: str | None = None
+
+    def load(self, loader) -> None:
+        try:
+            tokens = json.loads(TOKEN_STORE.read_text())
+        except FileNotFoundError:
+            return
+        except (OSError, TypeError, ValueError) as exc:
+            logger.warning("[ai-buddy] could not read Claude Code token store: %s", exc)
+            return
+
+        if not isinstance(tokens, dict):
+            logger.warning("[ai-buddy] Claude Code token store has an invalid format")
+            return
+
+        access_token = tokens.get("access_token")
+        refresh_token = tokens.get("refresh_token")
+        if isinstance(access_token, str) and access_token:
+            self._access_token = access_token
+        if isinstance(refresh_token, str) and refresh_token:
+            self._refresh_token = refresh_token
 
     def request(self, flow: http.HTTPFlow) -> None:
         if flow.request.pretty_host == API_HOST:
@@ -113,4 +139,26 @@ class ClaudeCodeAuthInterceptor:
             self._refresh_token = refresh_token
             body["refresh_token"] = STUB_REFRESH_TOKEN
 
+        self._persist_tokens()
         response.text = json.dumps(body)
+
+    def _persist_tokens(self) -> None:
+        tokens = {
+            "access_token": self._access_token,
+            "refresh_token": self._refresh_token,
+        }
+        temporary_store = TOKEN_STORE.with_suffix(".tmp")
+
+        try:
+            TOKEN_STORE.parent.mkdir(parents=True, exist_ok=True)
+            descriptor = os.open(
+                temporary_store,
+                os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+                0o600,
+            )
+            os.fchmod(descriptor, 0o600)
+            with os.fdopen(descriptor, "w") as file:
+                json.dump(tokens, file)
+            temporary_store.replace(TOKEN_STORE)
+        except OSError as exc:
+            logger.warning("[ai-buddy] could not persist Claude Code tokens: %s", exc)
