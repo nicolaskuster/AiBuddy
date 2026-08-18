@@ -6,7 +6,7 @@ import asyncio
 import logging
 from pathlib import Path
 
-from claude_code_auth import ClaudeCodeAuthObserver
+from claude_code_auth import ClaudeCodeAuthInterceptor
 
 logger = logging.getLogger(__name__)
 
@@ -62,4 +62,4 @@ class PublicCaExporter:
             self._export_task.cancel()
 
 
-addons = [PublicCaExporter(), ClaudeCodeAuthObserver()]
+addons = [PublicCaExporter(), ClaudeCodeAuthInterceptor()]
