@@ -1,35 +1,23 @@
 name: ai-buddy
 
 services:
-  init-home:
-    image: ai-buddy-agent
-    user: root
-    entrypoint:
-      - /bin/sh
-      - -c
-    command:
-      - chown -R "$$HOST_UID:$$HOST_GID" /home/buddy
-    environment:
-      HOST_UID: ${HOST_UID:-1000}
-      HOST_GID: ${HOST_GID:-1000}
-    volumes:
-      - agent-home:/home/buddy
-
   agent:
     image: ai-buddy-agent
     build:
       context: containers/Agent/
-    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+      args:
+        UID: ${HOST_UID:-1000}
+        GID: ${HOST_GID:-1000}
+      secrets:
+        - GIT_AUTH_TOKEN
     environment:
-      HOME: /home/buddy
       DOCKER_HOST: tcp://docker-engine:2375
       TESTCONTAINERS_HOST_OVERRIDE: docker-engine
+      # UID of the rootless user inside the DinD container, not the host UID.
       TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE: /run/user/1000/docker.sock
     volumes:
-      - agent-home:/home/buddy
+      - buddy-state:/state
     depends_on:
-      init-home:
-        condition: service_completed_successfully
       docker-engine:
         condition: service_healthy
     init: true
@@ -57,6 +45,10 @@ services:
       start_period: 5s
     init: true
 
+secrets:
+  GIT_AUTH_TOKEN:
+    environment: GH_TOKEN
+
 volumes:
-  agent-home:
+  buddy-state:
   docker-data:

@@ -1,0 +1,5 @@
+#!/bin/bash
+# (Re)starts the DG MCP server. It detects its tools at startup, so run this
+# after a `gcloud` or `az` login.
+pkill -f /opt/dg-mcp/Dg.McpServer.dll || true
+nohup dotnet /opt/dg-mcp/Dg.McpServer.dll </dev/null >/tmp/dg-mcp.log 2>&1 &
